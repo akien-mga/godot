@@ -46,7 +46,7 @@ class API_AVAILABLE(macos(11.0), ios(14.0), tvos(14.0)) RenderingContextDriverMe
 	bool capture_available = false;
 
 protected:
-	MTL::Device *metal_device = nullptr;
+	NS::SharedPtr<MTL::Device> metal_device;
 	Device device; // There is only one device on Apple Silicon.
 
 public:
@@ -128,7 +128,7 @@ public:
 	};
 
 	MTL::Device *get_metal_device() const {
-		return metal_device;
+		return metal_device.get();
 	}
 
 #pragma mark - Initialization

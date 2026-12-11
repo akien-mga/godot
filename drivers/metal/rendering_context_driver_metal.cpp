@@ -73,13 +73,26 @@ Error RenderingContextDriverMetal::initialize() {
 	// If visionOS XR module is not enabled, only windowed mode available
 	RenderModeVisionOS::Mode render_mode = RenderModeVisionOS::get_mode();
 	if (render_mode == RenderModeVisionOS::COMPOSITOR_SERVICES) {
-		metal_device = (MTL::Device *)RenderModeVisionOS::get_compositor_services_device();
+		metal_device = NS::RetainPtr((MTL::Device *)RenderModeVisionOS::get_compositor_services_device());
 	} else if (render_mode == RenderModeVisionOS::WINDOWED) {
-		metal_device = MTL::CreateSystemDefaultDevice();
+		metal_device = NS::TransferPtr(MTL::CreateSystemDefaultDevice());
 	}
 #else
-	metal_device = MTL::CreateSystemDefaultDevice();
+	metal_device = NS::TransferPtr(MTL::CreateSystemDefaultDevice());
 #endif
+	if (!metal_device) {
+		WARN_PRINT("No Metal device is available.");
+		return ERR_UNAVAILABLE;
+	}
+
+	// Check the renderer requirements before creating a window so the display server can fall back.
+	MetalDeviceProperties props(metal_device.get());
+	int version = (int)props.features.highestFamily - (int)MTL::GPUFamilyApple1 + 1;
+	device.name = vformat("%s (Apple%d)", metal_device->name()->utf8String(), version);
+	if (props.features.highestFamily < MTL::GPUFamilyApple4) {
+		WARN_PRINT(vformat("The Metal renderer requires the Apple4 GPU family (A11 or later). Detected %s.", device.name));
+		return ERR_UNAVAILABLE;
+	}
 
 #if TARGET_OS_OSX
 	if (__builtin_available(macOS 13.3, *)) {
@@ -88,10 +101,6 @@ Error RenderingContextDriverMetal::initialize() {
 #endif
 	device.type = DEVICE_TYPE_INTEGRATED_GPU;
 	device.vendor = Vendor::VENDOR_APPLE;
-
-	MetalDeviceProperties props(metal_device);
-	int version = (int)props.features.highestFamily - (int)MTL::GPUFamilyApple1 + 1;
-	device.name = vformat("%s (Apple%d)", metal_device->name()->utf8String(), version);
 
 	return OK;
 }
@@ -493,19 +502,19 @@ RenderingContextDriver::SurfaceID RenderingContextDriverMetal::surface_create(co
 #if defined(MODULE_VISIONOS_XR_ENABLED)
 	RenderModeVisionOS::Mode render_mode = RenderModeVisionOS::get_mode();
 	if (render_mode == RenderModeVisionOS::COMPOSITOR_SERVICES) {
-		surface = memnew(SurfaceCompositorServices(metal_device));
+		surface = memnew(SurfaceCompositorServices(metal_device.get()));
 	} else if (render_mode == RenderModeVisionOS::WINDOWED) {
-		surface = memnew(SurfaceLayer(wpd->layer, metal_device));
+		surface = memnew(SurfaceLayer(wpd->layer, metal_device.get()));
 	}
 #else
 	// If visionOS XR module is not enabled, only windowed mode available
-	surface = memnew(SurfaceLayer(wpd->layer, metal_device));
+	surface = memnew(SurfaceLayer(wpd->layer, metal_device.get()));
 #endif
 #else
 	if (String v = OS::get_singleton()->get_environment("GODOT_MTL_OFF_SCREEN"); v == U"1") {
-		surface = memnew(SurfaceOffscreen(wpd->layer, metal_device));
+		surface = memnew(SurfaceOffscreen(wpd->layer, metal_device.get()));
 	} else {
-		surface = memnew(SurfaceLayer(wpd->layer, metal_device));
+		surface = memnew(SurfaceLayer(wpd->layer, metal_device.get()));
 	}
 #endif
 
