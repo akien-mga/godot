@@ -46,35 +46,38 @@ GODOT_CLANG_WARNING_POP
 @implementation GDTViewIOS
 
 - (CALayer<GDTDisplayLayer> *)initializeRenderingForDriver:(NSString *)driverName {
-	if (self.renderingLayer) {
-		return self.renderingLayer;
-	}
-
-	CALayer<GDTDisplayLayer> *layer;
+	Class layerClass;
 
 	if ([driverName isEqualToString:@"vulkan"] || [driverName isEqualToString:@"metal"]) {
 #if defined(TARGET_OS_SIMULATOR) && TARGET_OS_SIMULATOR
 		if (@available(iOS 13, *)) {
-			layer = [GDTMetalLayer layer];
+			layerClass = [GDTMetalLayer class];
 		} else {
 			return nil;
 		}
 #else
-		layer = [GDTMetalLayer layer];
+		layerClass = [GDTMetalLayer class];
 #endif
 #if defined(GLES3_ENABLED)
 	} else if ([driverName isEqualToString:@"opengl3"]) {
 		GODOT_CLANG_WARNING_PUSH_AND_IGNORE("-Wdeprecated-declarations") // OpenGL is deprecated in iOS 12.0.
-		layer = [GDTOpenGLLayer layer];
+		layerClass = [GDTOpenGLLayer class];
 		GODOT_CLANG_WARNING_POP
 #endif
 	} else {
 		return nil;
 	}
 
+	// A rendering driver fallback can request a different layer type.
+	if ([self.renderingLayer isKindOfClass:layerClass]) {
+		return self.renderingLayer;
+	}
+
+	CALayer<GDTDisplayLayer> *layer = [layerClass layer];
 	layer.frame = self.bounds;
 	layer.contentsScale = self.contentScaleFactor;
 
+	[self.renderingLayer removeFromSuperlayer];
 	[self.layer addSublayer:layer];
 	self.renderingLayer = layer;
 
