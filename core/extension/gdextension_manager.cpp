@@ -145,15 +145,18 @@ GDExtensionManager::LoadStatus GDExtensionManager::load_extension_with_loader(co
 		return LOAD_STATUS_FAILED;
 	}
 
+	// Register before initializing, so that instance bindings created during initialization are tracked.
+	extension->set_path(p_path);
+	gdextension_map[p_path] = extension;
+
 	LoadStatus status = _load_extension_internal(extension, true);
 	if (status != LOAD_STATUS_OK) {
+		gdextension_map.erase(p_path);
 		return status;
 	}
 
 	_finish_load_extension(extension);
 
-	extension->set_path(p_path);
-	gdextension_map[p_path] = extension;
 	return LOAD_STATUS_OK;
 }
 
@@ -231,6 +234,11 @@ GDExtensionManager::LoadStatus GDExtensionManager::unload_extension(const String
 		return status;
 	}
 
+#ifdef TOOLS_ENABLED
+	// Objects that outlive the library would otherwise call its free callbacks once freed.
+	extension->clear_instance_bindings();
+#endif
+
 	gdextension_map.erase(p_path);
 	return LOAD_STATUS_OK;
 }
@@ -297,12 +305,11 @@ void GDExtensionManager::deinitialize_extensions(GDExtension::InitializationLeve
 
 #ifdef TOOLS_ENABLED
 void GDExtensionManager::track_instance_binding(void *p_token, Object *p_object) {
+	// Tracked for all extensions, not only reloadable ones, as any of them can be unloaded from the editor.
 	for (KeyValue<String, Ref<GDExtension>> &E : gdextension_map) {
 		if (E.value.ptr() == p_token) {
-			if (E.value->is_reloadable()) {
-				E.value->track_instance_binding(p_object);
-				return;
-			}
+			E.value->track_instance_binding(p_object);
+			return;
 		}
 	}
 }
@@ -310,10 +317,8 @@ void GDExtensionManager::track_instance_binding(void *p_token, Object *p_object)
 void GDExtensionManager::untrack_instance_binding(void *p_token, Object *p_object) {
 	for (KeyValue<String, Ref<GDExtension>> &E : gdextension_map) {
 		if (E.value.ptr() == p_token) {
-			if (E.value->is_reloadable()) {
-				E.value->untrack_instance_binding(p_object);
-				return;
-			}
+			E.value->untrack_instance_binding(p_object);
+			return;
 		}
 	}
 }

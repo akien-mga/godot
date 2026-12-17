@@ -828,6 +828,7 @@ void GDExtension::close_library() {
 	class_icon_paths.clear();
 
 #ifdef TOOLS_ENABLED
+	MutexLock lock(instance_bindings_mutex);
 	instance_bindings.clear();
 #endif
 }
@@ -977,15 +978,22 @@ void GDExtension::_clear_extension(Extension *p_extension) {
 }
 
 void GDExtension::track_instance_binding(Object *p_object) {
-	instance_bindings.push_back(p_object->get_instance_id());
+	MutexLock lock(instance_bindings_mutex);
+	instance_bindings.insert(p_object->get_instance_id());
 }
 
 void GDExtension::untrack_instance_binding(Object *p_object) {
+	MutexLock lock(instance_bindings_mutex);
 	instance_bindings.erase(p_object->get_instance_id());
 }
 
 void GDExtension::clear_instance_bindings() {
-	for (ObjectID obj_id : instance_bindings) {
+	HashSet<ObjectID> bindings;
+	{
+		MutexLock lock(instance_bindings_mutex);
+		bindings = std::move(instance_bindings);
+	}
+	for (const ObjectID &obj_id : bindings) {
 		Object *obj = ObjectDB::get_instance(obj_id);
 		if (!obj) {
 			continue;
@@ -993,7 +1001,6 @@ void GDExtension::clear_instance_bindings() {
 
 		obj->free_instance_binding(this);
 	}
-	instance_bindings.clear();
 }
 
 void GDExtension::finish_reload() {

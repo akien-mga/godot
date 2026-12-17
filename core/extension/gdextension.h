@@ -33,6 +33,8 @@
 #include "core/extension/gdextension_interface.gen.h"
 #include "core/extension/gdextension_loader.h"
 #include "core/io/resource.h"
+#include "core/os/mutex.h"
+#include "core/templates/hash_set.h"
 
 class GDExtensionMethodBind;
 
@@ -103,7 +105,8 @@ class GDExtension : public Resource {
 
 #ifdef TOOLS_ENABLED
 	bool is_reloading = false;
-	Vector<ObjectID> instance_bindings;
+	Mutex instance_bindings_mutex;
+	HashSet<ObjectID> instance_bindings;
 	GDExtensionEditorGetClassesUsedCallback get_classes_used_callback = nullptr;
 
 	static void _track_instance(void *p_user_data, void *p_instance);
@@ -114,6 +117,7 @@ class GDExtension : public Resource {
 	// Only called by GDExtensionManager during the reload process.
 	void prepare_reload();
 	void finish_reload();
+	// Only called by GDExtensionManager when reloading or unloading the library.
 	void clear_instance_bindings();
 #endif
 

@@ -2246,6 +2246,13 @@ void Object::set_instance_binding(void *p_token, void *p_binding, const GDExtens
 	_instance_bindings[0].free_callback = p_callbacks->free_callback;
 	_instance_bindings[0].reference_callback = p_callbacks->reference_callback;
 	_instance_bindings[0].token = p_token;
+
+#ifdef TOOLS_ENABLED
+	// Engine objects created by an extension (e.g. godot-cpp's `memnew(Button)`) get their binding here.
+	if (!_extension && Engine::get_singleton()->is_extension_reloading_enabled()) {
+		GDExtensionManager::get_singleton()->track_instance_binding(p_token, this);
+	}
+#endif
 }
 
 void *Object::get_instance_binding(void *p_token, const GDExtensionInstanceBindingCallbacks *p_callbacks) {
